@@ -1,0 +1,8 @@
+node_modules/
+
+# 인증키가 들어가는 파일은 올리지 않는다. 예시 파일만 올린다.
+.env
+.env.*
+!.env.example
+
+.DS_Store
