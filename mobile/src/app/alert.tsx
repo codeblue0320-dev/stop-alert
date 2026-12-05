@@ -1,7 +1,18 @@
 import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, BackHandler, Easing, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  BackHandler,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  Vibration,
+  View,
+} from 'react-native';
 
 import { Screen } from '@/components/ui';
 import { getTrip } from '@/lib/tripRuntime';
@@ -25,10 +36,17 @@ export default function AlertScreen() {
     stopTracking().catch(() => undefined);
   }, []);
 
-  // 화면이 떠 있는 동안 계속 진동한다.
+  // 화면이 떠 있는 동안 계속 진동한다. 화면이 꺼지면 이 진동은 시스템이 끊고 알림의 진동이 이어받으며,
+  // 화면이 다시 켜지면 여기서 다시 시작한다.
   useEffect(() => {
     Vibration.vibrate(VIBRATION_PATTERN, true);
-    return () => Vibration.cancel();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') Vibration.vibrate(VIBRATION_PATTERN, true);
+    });
+    return () => {
+      subscription.remove();
+      Vibration.cancel();
+    };
   }, []);
 
   // 기기의 뒤로 가기로도 해제된다.
@@ -68,7 +86,7 @@ export default function AlertScreen() {
   return (
     <Screen dark>
       <StatusBar style="light" />
-      <Text style={styles.top}>하차 알림 · {meta.routeNo}번</Text>
+      <Text style={styles.top}>{meta.routeNo ? `하차 알림 · ${meta.routeNo}번` : '하차 알림'}</Text>
 
       <View style={styles.center}>
         <View style={styles.ringBox}>

@@ -5,17 +5,32 @@ import type { TripMeta } from '@/lib/tripRuntime';
 export interface AlarmReadiness {
   notifications: boolean;
   fullScreen: boolean;
+  exactAlarm: boolean;
   batteryOptimized: boolean;
 }
 
 export async function prepareAlarm(): Promise<AlarmReadiness> {
-  return { notifications: true, fullScreen: true, batteryOptimized: false };
+  return { notifications: true, fullScreen: true, exactAlarm: true, batteryOptimized: false };
 }
 
 export async function openNotificationSettings(): Promise<void> {}
 
 export async function openBatterySettings(): Promise<void> {}
 
+export async function openExactAlarmSettings(): Promise<void> {}
+
 export async function fireAlarm(_meta: TripMeta): Promise<void> {}
+
+export async function refireAlarm(_meta: TripMeta): Promise<void> {}
+
+export async function scheduleAlarmAt(
+  _meta: TripMeta,
+  _timestamp: number,
+  _source: 'backup' | 'test' = 'backup',
+): Promise<void> {}
+
+export async function findRingingAlarm(): Promise<TripMeta | undefined> {
+  return undefined;
+}
 
 export async function stopAlarm(): Promise<void> {}

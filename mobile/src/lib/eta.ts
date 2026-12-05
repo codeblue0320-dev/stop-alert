@@ -14,6 +14,12 @@ export function estimateTravelSec(points: LatLng[], from: number, to: number): n
   return Math.round(driving + DWELL_SEC * (to - from));
 }
 
+/** 노선을 따라 남은 거리와 남은 정류장 수로 걸리는 시간을 추정한다(초). 정류장 사이를 달리는 중에도 줄어든다. */
+export function estimateRemainingSec(remainingM: number, remainingStops: number): number {
+  const driving = Math.max(0, remainingM) / ((AVERAGE_SPEED_KMH * 1000) / 3600);
+  return Math.round(driving + DWELL_SEC * Math.max(0, remainingStops));
+}
+
 /** 초를 "약 N분"에 쓸 분 단위로 바꾼다. 최소 1분. */
 export function toMinutes(seconds: number): number {
   return Math.max(1, Math.round(seconds / 60));

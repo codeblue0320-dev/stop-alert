@@ -1,5 +1,5 @@
 import type { TripPlan } from '@/lib/alertEngine';
-import { applyPosition, beginTrip, endTrip, type TripMeta } from '@/lib/tripRuntime';
+import { applyPosition, beginTrip, endTrip, raiseAlert, type TripMeta } from '@/lib/tripRuntime';
 
 import type { AlarmReadiness } from './alarm';
 
@@ -11,11 +11,21 @@ export type StartResult =
 
 export async function startTracking(plan: TripPlan, meta: TripMeta): Promise<StartResult> {
   beginTrip(plan, meta);
-  return { ok: true, readiness: { notifications: true, fullScreen: true, batteryOptimized: false } };
+  return { ok: true, readiness: { notifications: true, fullScreen: true, exactAlarm: true, batteryOptimized: false } };
 }
 
+let testTimer: ReturnType<typeof setTimeout> | undefined;
+
 export async function stopTracking(): Promise<void> {
+  clearTimeout(testTimer);
   endTrip();
+}
+
+/** 웹에는 기기 알람이 없으므로, 같은 시간 뒤에 알림 화면으로 넘어가기만 한다. */
+export async function scheduleTestAlarm(delayMs: number): Promise<boolean> {
+  clearTimeout(testTimer);
+  testTimer = setTimeout(() => raiseAlert(), delayMs);
+  return true;
 }
 
 export async function injectTestPosition(position: { lat: number; lng: number }): Promise<void> {

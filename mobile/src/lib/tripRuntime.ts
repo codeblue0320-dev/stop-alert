@@ -64,6 +64,18 @@ export function applyPosition(position: LatLng, now: number = Date.now()): boole
   return firstAlert;
 }
 
+/**
+ * 알림 상태로 바꾼다.
+ * 예비 알람처럼 위치 판정을 거치지 않고 울린 알림을 앱이 뒤늦게 알았을 때 쓴다.
+ * 앱이 꺼졌다 켜져 탑승 정보가 없으면, 알림에 담아 둔 노선과 하차 정류장 이름만으로 채운다.
+ */
+export function raiseAlert(meta?: TripMeta): void {
+  if (snapshot.status === 'alerting') return;
+  const nextMeta = snapshot.meta ?? meta;
+  if (!nextMeta) return;
+  publish({ ...snapshot, meta: nextMeta, status: 'alerting' });
+}
+
 /** 탑승을 끝낸다. 알림 해제, 취소 모두 이 함수를 쓴다. */
 export function endTrip(): void {
   publish({ status: 'idle' });

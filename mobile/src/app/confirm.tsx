@@ -34,6 +34,7 @@ export default function ConfirmScreen() {
       pathname: '/riding',
       params: {
         fullScreen: result.readiness.fullScreen ? '1' : '0',
+        exact: result.readiness.exactAlarm ? '1' : '0',
         battery: result.readiness.batteryOptimized ? '1' : '0',
       },
     });

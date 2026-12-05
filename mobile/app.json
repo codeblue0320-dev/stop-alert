@@ -21,7 +21,8 @@
       "package": "dev.codeblue0320.stopalert",
       "permissions": [
         "VIBRATE",
-        "USE_FULL_SCREEN_INTENT"
+        "USE_FULL_SCREEN_INTENT",
+        "USE_EXACT_ALARM"
       ]
     },
     "web": {

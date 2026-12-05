@@ -1,5 +1,5 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { StopRail, type DotKind } from '@/components/StopRail';
@@ -8,13 +8,16 @@ import { alertStopIndex, type TripPlan } from '@/lib/alertEngine';
 import { clockAfter, estimateTravelSec, toMinutes } from '@/lib/eta';
 import { pointAlong } from '@/lib/simulate';
 import { useTripRuntime } from '@/hooks/useTripRuntime';
-import { openBatterySettings, openNotificationSettings } from '@/services/alarm';
-import { injectTestPosition, stopTracking } from '@/services/tracking';
+import { openBatterySettings, openExactAlarmSettings, openNotificationSettings } from '@/services/alarm';
+import { injectTestPosition, scheduleTestAlarm, stopTracking } from '@/services/tracking';
 import { colors } from '@/theme';
 
 /** 시험 주행 버튼을 한 번 누를 때 나아가는 양. 0.5는 정류장 사이의 절반. */
 const SIM_STEP = 0.5;
-/** "잠시 뒤 알림 시험"의 대기 시간. 그 사이에 화면을 끄면 잠금화면 알림을 확인할 수 있다. */
+/**
+ * "잠시 뒤 알림 시험"의 대기 시간. 그 사이에 화면을 끄면 잠금화면 위 전체화면 알림을 확인할 수 있다.
+ * 앱의 타이머가 아니라 기기의 알람으로 울리므로, 화면이 꺼져 앱이 멈춰 있어도 울린다.
+ */
 const DELAYED_TEST_MS = 10_000;
 /** 목록에 한 번에 보여 줄 정류장 수. 넘으면 가운데를 접는다. */
 const MAX_ROWS = 6;
@@ -53,20 +56,17 @@ function visibleRows(plan: TripPlan, currentIndex: number): Row[] {
 
 export default function RidingScreen() {
   const { status, plan, meta, progress, lastFixAt } = useTripRuntime();
-  const params = useLocalSearchParams<{ fullScreen?: string; battery?: string }>();
+  const params = useLocalSearchParams<{ fullScreen?: string; exact?: string; battery?: string }>();
   // 처음 들어올 때 탑승 중이 아니었다면 잘못 들어온 것이다. 그 뒤에 탑승이 끝난 경우와 구분한다.
   const [enteredActive] = useState(status !== 'idle');
   const [simPosition, setSimPosition] = useState<number>(plan?.boardIndex ?? 0);
   const [delayedTest, setDelayedTest] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // 이동 중에는 기기의 뒤로 가기로 화면을 벗어나지 않게 한다. 끝내려면 "알림 취소"를 누른다.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();
   }, []);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   const rows = useMemo(
     () => (plan && progress ? visibleRows(plan, progress.currentIndex) : []),
@@ -86,15 +86,13 @@ export default function RidingScreen() {
     injectTestPosition(pointAlong(plan.stops, next)).catch(() => undefined);
   };
 
-  const testAfterDelay = () => {
+  const testAfterDelay = async () => {
     setDelayedTest(true);
-    timer.current = setTimeout(() => {
-      injectTestPosition(plan.stops[plan.destIndex]).catch(() => undefined);
-    }, DELAYED_TEST_MS);
+    const scheduled = await scheduleTestAlarm(DELAYED_TEST_MS);
+    if (!scheduled) setDelayedTest(false);
   };
 
   const cancel = async () => {
-    clearTimeout(timer.current);
     router.dismissAll();
     await stopTracking();
   };
@@ -168,6 +166,13 @@ export default function RidingScreen() {
           <Pressable onPress={() => openNotificationSettings()} accessibilityRole="button" style={styles.warning}>
             <Text style={styles.warningText}>
               전체화면 알림이 꺼져 있어, 화면이 꺼진 상태에서는 일반 알림으로만 표시됩니다. 눌러서 설정을 엽니다.
+            </Text>
+          </Pressable>
+        ) : null}
+        {params.exact === '0' ? (
+          <Pressable onPress={() => openExactAlarmSettings()} accessibilityRole="button" style={styles.warning}>
+            <Text style={styles.warningText}>
+              정확한 알람이 꺼져 있어, 위치가 끊겼을 때 울리는 예비 알람이 몇 분 늦을 수 있습니다. 눌러서 설정을 엽니다.
             </Text>
           </Pressable>
         ) : null}

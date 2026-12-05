@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TripPlan } from './alertEngine';
 import { pointAlong } from './simulate';
 import { SAMPLE_ROUTE_STOPS } from './transit/sample';
-import { applyPosition, beginTrip, endTrip, getTrip, subscribeTrip, type TripSnapshot } from './tripRuntime';
+import { applyPosition, beginTrip, endTrip, getTrip, raiseAlert, subscribeTrip, type TripSnapshot } from './tripRuntime';
 
 const stops = SAMPLE_ROUTE_STOPS;
 const plan: TripPlan = { stops, boardIndex: 0, destIndex: 5, alertBefore: 1 };
@@ -52,6 +52,24 @@ describe('tripRuntime', () => {
     endTrip();
     expect(getTrip()).toEqual({ status: 'idle' });
     expect(applyPosition(stops[4])).toBe(false);
+  });
+
+  it('예비 알람이 울린 것을 알게 되면 알림 상태가 되고, 이후 위치로 다시 울리지 않는다', () => {
+    beginTrip(plan, meta);
+    raiseAlert();
+    expect(getTrip().status).toBe('alerting');
+    expect(getTrip().meta?.destinationName).toBe('삼각지역');
+    expect(applyPosition(stops[4])).toBe(false);
+  });
+
+  it('앱이 꺼졌다 켜진 뒤에는 알림에 담긴 정보만으로 알림 상태를 만든다', () => {
+    raiseAlert({ routeNo: '707', destinationName: '대전역' });
+    expect(getTrip()).toEqual({ status: 'alerting', meta: { routeNo: '707', destinationName: '대전역' } });
+  });
+
+  it('탑승 정보도 알림 정보도 없으면 아무 일도 없다', () => {
+    raiseAlert();
+    expect(getTrip().status).toBe('idle');
   });
 
   it('새 탑승을 시작하면 이전 알림 상태가 남지 않는다', () => {
