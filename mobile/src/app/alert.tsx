@@ -4,49 +4,36 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
-  AppState,
   BackHandler,
   Easing,
   Pressable,
   StyleSheet,
   Text,
-  Vibration,
   View,
 } from 'react-native';
 
 import { Screen } from '@/components/ui';
-import { getTrip } from '@/lib/tripRuntime';
-import { stopTracking } from '@/services/tracking';
+import { canResumeTrip, getTrip } from '@/lib/tripRuntime';
+import { dismissAlert } from '@/services/tracking';
 import { colors } from '@/theme';
 
-/** 진동 패턴(ms): 대기, 진동, 쉼. 해제할 때까지 반복한다. */
-const VIBRATION_PATTERN = [0, 700, 500];
 const RING_COUNT = 3;
 const RING_DURATION_MS = 1800;
 
 export default function AlertScreen() {
   // 해제하는 순간 탑승 상태가 지워지므로, 화면에 쓸 내용은 처음 한 번만 읽어 둔다.
   const [meta] = useState(() => getTrip().meta);
+  const [isTest] = useState(() => canResumeTrip());
   const rings = useRef(Array.from({ length: RING_COUNT }, () => new Animated.Value(0))).current;
   const [reduceMotion, setReduceMotion] = useState(false);
 
+  // 진동은 알림 상태에 맞춰 services/alarm에서 울리고 멈춘다. 여기서는 탑승을 끝내기만 하면 된다.
+  // 시험 알림이면 이동 중 화면으로 돌아가 안내를 이어 가고, 실제 알림이면 탑승을 끝내고 처음으로 간다.
   const dismiss = useCallback(() => {
-    Vibration.cancel();
-    router.dismissAll();
-    stopTracking().catch(() => undefined);
-  }, []);
-
-  // 화면이 떠 있는 동안 계속 진동한다. 화면이 꺼지면 이 진동은 시스템이 끊고 알림의 진동이 이어받으며,
-  // 화면이 다시 켜지면 여기서 다시 시작한다.
-  useEffect(() => {
-    Vibration.vibrate(VIBRATION_PATTERN, true);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') Vibration.vibrate(VIBRATION_PATTERN, true);
-    });
-    return () => {
-      subscription.remove();
-      Vibration.cancel();
-    };
+    const resuming = canResumeTrip();
+    dismissAlert().catch(() => undefined);
+    if (resuming && router.canGoBack()) router.back();
+    else router.dismissAll();
   }, []);
 
   // 기기의 뒤로 가기로도 해제된다.
@@ -106,11 +93,11 @@ export default function AlertScreen() {
           ))}
           <View style={styles.core} />
         </View>
-        <Text style={styles.soon}>곧 도착</Text>
+        <Text style={styles.soon}>{isTest ? '시험 알림' : '곧 도착'}</Text>
         <Text style={styles.destination} accessibilityRole="header" adjustsFontSizeToFit numberOfLines={2}>
           {meta.destinationName}
         </Text>
-        <Text style={styles.message}>내릴 준비를 하세요.</Text>
+        <Text style={styles.message}>{isTest ? '해제해도 안내는 계속됩니다.' : '내릴 준비를 하세요.'}</Text>
         <View style={styles.chip}>
           <Text style={styles.chipText}>진동 중</Text>
         </View>

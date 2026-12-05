@@ -22,8 +22,8 @@ const DELAYED_TEST_MS = 10_000;
 /** 목록에 한 번에 보여 줄 정류장 수. 넘으면 가운데를 접는다. */
 const MAX_ROWS = 6;
 
-/** 시험용 버튼은 개발 중이거나, 빌드할 때 켜 둔 경우에만 보인다. */
-const SHOW_TEST_TOOLS = __DEV__ || Platform.OS === 'web' || process.env.EXPO_PUBLIC_TEST_DRIVE === '1';
+/** 가짜 위치로 앞으로 가는 시험 주행 버튼은 개발 중이거나, 빌드할 때 켜 둔 경우에만 보인다. */
+const SHOW_SIMULATION = __DEV__ || Platform.OS === 'web' || process.env.EXPO_PUBLIC_TEST_DRIVE === '1';
 
 interface Row {
   key: string;
@@ -67,6 +67,11 @@ export default function RidingScreen() {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();
   }, []);
+
+  // 시험 알림이 울리면 버튼을 다시 누를 수 있게 되돌린다.
+  useEffect(() => {
+    if (status === 'alerting') setDelayedTest(false);
+  }, [status]);
 
   const rows = useMemo(
     () => (plan && progress ? visibleRows(plan, progress.currentIndex) : []),
@@ -186,8 +191,8 @@ export default function RidingScreen() {
       </ScrollView>
 
       <View style={styles.actions}>
-        {SHOW_TEST_TOOLS ? (
-          <View style={styles.testRow}>
+        <View style={styles.testRow}>
+          {SHOW_SIMULATION ? (
             <Pressable
               onPress={advance}
               accessibilityRole="button"
@@ -195,16 +200,17 @@ export default function RidingScreen() {
             >
               <Text style={styles.secondaryText}>시험: 반 정거장 앞으로</Text>
             </Pressable>
-            <Pressable
-              onPress={testAfterDelay}
-              disabled={delayedTest}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.secondary, (pressed || delayedTest) && styles.pressed]}
-            >
-              <Text style={styles.secondaryText}>{delayedTest ? '10초 뒤 울립니다' : '시험: 10초 뒤 알림'}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+          ) : null}
+          {/* 알림이 이 폰에서 어떻게 울리는지 미리 확인하는 버튼. 해제해도 안내는 이어진다. */}
+          <Pressable
+            onPress={testAfterDelay}
+            disabled={delayedTest}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.secondary, (pressed || delayedTest) && styles.pressed]}
+          >
+            <Text style={styles.secondaryText}>{delayedTest ? '10초 뒤 울립니다' : '알림 시험 · 10초 뒤'}</Text>
+          </Pressable>
+        </View>
         <Pressable
           onPress={cancel}
           accessibilityRole="button"

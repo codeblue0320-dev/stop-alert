@@ -1,3 +1,4 @@
+import { Vibration } from 'react-native';
 import notifee, {
   AlarmType,
   AndroidCategory,
@@ -11,7 +12,7 @@ import notifee, {
   type Notification,
 } from 'react-native-notify-kit';
 
-import { raiseAlert, type TripMeta } from '@/lib/tripRuntime';
+import { getTrip, raiseAlert, subscribeTrip, type TripMeta } from '@/lib/tripRuntime';
 
 /**
  * 하차 알림 울리기 (안드로이드).
@@ -20,8 +21,11 @@ import { raiseAlert, type TripMeta } from '@/lib/tripRuntime';
  * - 화면이 꺼져 있거나 잠겨 있으면: 안드로이드가 화면을 켜고 앱의 알림 화면을 잠금화면 위에 띄운다.
  * - 폰을 쓰고 있는 중이면: 안드로이드 정책상 전체화면 대신 화면 위쪽 배너로 나온다.
  *
- * 진동은 알림 자체에 맡기고 "반복" 표시를 붙인다. 앱이 직접 울리는 진동은 화면이 꺼지면
- * 시스템이 끊지만, 알림의 진동은 화면이 꺼져 있어도 알림을 지울 때까지 이어진다.
+ * 진동은 두 군데서 울린다.
+ * - 앱이 직접 울리는 진동: 무음 모드에서도 울리지만, 화면이 꺼지는 순간 안드로이드가 끊는다.
+ *   그래서 화면이 꺼진 직후와, 위치를 받을 때마다(약 5초 간격) 다시 시작한다.
+ *   앱이 화면에 없을 때는 타이머가 돌지 않으므로, 타이머 대신 이런 "사건"에 맞춰 다시 건다.
+ * - 알림 자체의 진동("반복" 표시): 앱이 완전히 꺼져 있어도 울리지만, 무음 모드나 방해 금지에서는 울리지 않는다.
  */
 
 /** 채널 설정은 한 번 만들면 바꿀 수 없다. 설정을 바꿀 때는 ID의 버전을 올린다. */
@@ -30,6 +34,25 @@ const NOTIFICATION_ID = 'arrival-alarm';
 
 /** 진동, 쉼을 번갈아 적는다(ms). 값의 개수는 짝수여야 한다. */
 const CHANNEL_VIBRATION = [700, 500, 700, 500];
+/** 앱이 직접 울리는 진동(ms): 대기, 진동, 쉼. 멈출 때까지 반복한다. */
+const LOOP_VIBRATION = [0, 700, 500];
+
+/**
+ * 알림 중이면 진동을 (다시) 시작한다. 이미 울리고 있어도 불러도 된다.
+ * 화면이 꺼지면서 끊긴 진동을 되살리려고 여러 곳에서 부른다.
+ */
+export function keepAlarmRinging(): void {
+  if (getTrip().status === 'alerting') Vibration.vibrate(LOOP_VIBRATION, true);
+}
+
+// 알림 상태가 되면 진동을 시작하고, 끝나면 멈춘다. 화면이 떠 있든 아니든 같은 곳에서 처리한다.
+let wasAlerting = false;
+subscribeTrip(() => {
+  const alerting = getTrip().status === 'alerting';
+  if (alerting && !wasAlerting) Vibration.vibrate(LOOP_VIBRATION, true);
+  if (!alerting && wasAlerting) Vibration.cancel();
+  wasAlerting = alerting;
+});
 
 export interface AlarmReadiness {
   /** 알림 권한이 있는지. 없으면 알림 자체가 뜨지 않는다. */
@@ -62,13 +85,15 @@ function buildNotification(meta: TripMeta, source: AlarmSource): Notification {
   const body =
     source === 'backup'
       ? `${meta.routeNo}번 · 위치를 받지 못해 도착 예상 시각에 맞춰 알립니다. 눌러서 해제합니다.`
-      : `${meta.routeNo}번 · 내릴 준비를 하세요. 눌러서 알림을 해제합니다.`;
+      : source === 'test'
+        ? `${meta.routeNo}번 · 시험 알림입니다. 해제해도 안내는 계속됩니다.`
+        : `${meta.routeNo}번 · 내릴 준비를 하세요. 눌러서 알림을 해제합니다.`;
   return {
     id: NOTIFICATION_ID,
-    title: `곧 ${meta.destinationName} 도착`,
+    title: source === 'test' ? `시험 알림 · ${meta.destinationName}` : `곧 ${meta.destinationName} 도착`,
     body,
     // 앱이 꺼졌다 켜져도 알림 화면을 그릴 수 있게 노선과 하차 정류장을 담아 둔다.
-    data: { routeNo: meta.routeNo, destinationName: meta.destinationName },
+    data: { routeNo: meta.routeNo, destinationName: meta.destinationName, source },
     android: {
       channelId: CHANNEL_ID,
       category: AndroidCategory.ALARM,
@@ -123,8 +148,11 @@ export async function fireAlarm(meta: TripMeta): Promise<void> {
  * 화면이 꺼져 있으면 안드로이드가 화면을 켜고 전체화면으로 다시 보여 준다.
  */
 export async function refireAlarm(meta: TripMeta): Promise<void> {
-  await notifee.cancelDisplayedNotification(NOTIFICATION_ID).catch(() => undefined);
-  await fireAlarm(meta);
+  keepAlarmRinging();
+  const source: AlarmSource = getTrip().testAlert ? 'test' : 'position';
+  await ensureChannel();
+  await notifee.cancelNotification(NOTIFICATION_ID).catch(() => undefined);
+  await notifee.displayNotification(buildNotification(meta, source));
 }
 
 /**
@@ -153,15 +181,26 @@ function metaOf(notification: Notification): TripMeta {
   };
 }
 
+function isTest(notification: Notification): boolean {
+  return notification.data?.source === 'test';
+}
+
+export interface RingingAlarm {
+  meta: TripMeta;
+  /** 시험 알림인지. */
+  test: boolean;
+}
+
 /** 지금 화면에 떠 있는 하차 알림이 있으면 그 내용을 돌려준다. */
-export async function findRingingAlarm(): Promise<TripMeta | undefined> {
+export async function findRingingAlarm(): Promise<RingingAlarm | undefined> {
   const displayed = await notifee.getDisplayedNotifications().catch(() => []);
   const alarm = displayed.find((entry) => entry.id === NOTIFICATION_ID || entry.notification.id === NOTIFICATION_ID);
-  return alarm ? metaOf(alarm.notification) : undefined;
+  return alarm ? { meta: metaOf(alarm.notification), test: isTest(alarm.notification) } : undefined;
 }
 
 /** 울리는 알림과 걸어 둔 예비 알람을 모두 지운다. 진동도 함께 멈춘다. */
 export async function stopAlarm(): Promise<void> {
+  Vibration.cancel();
   await notifee.cancelNotification(NOTIFICATION_ID).catch(() => undefined);
   await notifee.cancelTriggerNotification(NOTIFICATION_ID).catch(() => undefined);
 }
@@ -172,7 +211,7 @@ export async function stopAlarm(): Promise<void> {
  */
 function onAlarmEvent({ type, detail }: Event): void {
   if (type !== EventType.DELIVERED || detail.notification?.id !== NOTIFICATION_ID) return;
-  raiseAlert(metaOf(detail.notification));
+  raiseAlert(metaOf(detail.notification), isTest(detail.notification));
 }
 
 notifee.onForegroundEvent(onAlarmEvent);

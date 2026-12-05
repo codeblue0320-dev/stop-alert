@@ -3,9 +3,9 @@ import * as TaskManager from 'expo-task-manager';
 
 import type { TripPlan } from '@/lib/alertEngine';
 import { backupAlarmTime, shouldReschedule } from '@/lib/backup';
-import { applyPosition, beginTrip, endTrip, getTrip, raiseAlert, type TripMeta } from '@/lib/tripRuntime';
+import { applyPosition, beginTrip, endTrip, getTrip, raiseAlert, resumeTrip, type TripMeta } from '@/lib/tripRuntime';
 
-import { fireAlarm, prepareAlarm, scheduleAlarmAt, stopAlarm, type AlarmReadiness } from './alarm';
+import { fireAlarm, keepAlarmRinging, prepareAlarm, scheduleAlarmAt, stopAlarm, type AlarmReadiness } from './alarm';
 
 /**
  * 탑승 중 위치 추적 (안드로이드).
@@ -62,6 +62,8 @@ TaskManager.defineTask<LocationTaskData>(LOCATION_TASK, async ({ data, error }) 
     }
   }
   await refreshBackupAlarm().catch(() => undefined);
+  // 알림이 울리는 중이면 진동을 다시 건다. 화면이 꺼지며 끊겼더라도 다음 위치(약 5초 뒤)에 되살아난다.
+  keepAlarmRinging();
 });
 
 export type StartResult =
@@ -126,6 +128,23 @@ export async function stopTracking(): Promise<void> {
   await stopAlarm();
   const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
   if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
+}
+
+/**
+ * 울리는 알림을 해제한다. 시험 알림이었으면 탑승을 이어 가고('resumed'),
+ * 실제 알림이었으면 탑승을 끝낸다('ended').
+ */
+export async function dismissAlert(): Promise<'resumed' | 'ended'> {
+  // 상태는 기다림 없이 바로 바꾼다. 화면 전환이 같은 순간에 일어나기 때문이다.
+  if (!resumeTrip()) {
+    await stopTracking();
+    return 'ended';
+  }
+  testPending = false;
+  backupAt = undefined;
+  await stopAlarm();
+  await refreshBackupAlarm().catch(() => undefined);
+  return 'resumed';
 }
 
 /** 시험 주행: 실제 GPS 대신 가짜 위치를 넣어 같은 경로로 알림까지 확인한다. */

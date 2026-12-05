@@ -1,5 +1,5 @@
 import type { TripPlan } from '@/lib/alertEngine';
-import { applyPosition, beginTrip, endTrip, raiseAlert, type TripMeta } from '@/lib/tripRuntime';
+import { applyPosition, beginTrip, endTrip, raiseAlert, resumeTrip, type TripMeta } from '@/lib/tripRuntime';
 
 import type { AlarmReadiness } from './alarm';
 
@@ -21,10 +21,16 @@ export async function stopTracking(): Promise<void> {
   endTrip();
 }
 
+export async function dismissAlert(): Promise<'resumed' | 'ended'> {
+  if (resumeTrip()) return 'resumed';
+  await stopTracking();
+  return 'ended';
+}
+
 /** 웹에는 기기 알람이 없으므로, 같은 시간 뒤에 알림 화면으로 넘어가기만 한다. */
 export async function scheduleTestAlarm(delayMs: number): Promise<boolean> {
   clearTimeout(testTimer);
-  testTimer = setTimeout(() => raiseAlert(), delayMs);
+  testTimer = setTimeout(() => raiseAlert(undefined, true), delayMs);
   return true;
 }
 

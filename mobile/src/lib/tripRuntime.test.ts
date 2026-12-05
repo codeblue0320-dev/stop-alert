@@ -3,7 +3,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TripPlan } from './alertEngine';
 import { pointAlong } from './simulate';
 import { SAMPLE_ROUTE_STOPS } from './transit/sample';
-import { applyPosition, beginTrip, endTrip, getTrip, raiseAlert, subscribeTrip, type TripSnapshot } from './tripRuntime';
+import {
+  applyPosition,
+  beginTrip,
+  endTrip,
+  getTrip,
+  raiseAlert,
+  resumeTrip,
+  subscribeTrip,
+  type TripSnapshot,
+} from './tripRuntime';
 
 const stops = SAMPLE_ROUTE_STOPS;
 const plan: TripPlan = { stops, boardIndex: 0, destIndex: 5, alertBefore: 1 };
@@ -70,6 +79,37 @@ describe('tripRuntime', () => {
   it('탑승 정보도 알림 정보도 없으면 아무 일도 없다', () => {
     raiseAlert();
     expect(getTrip().status).toBe('idle');
+  });
+
+  it('시험 알림은 해제하면 추적으로 돌아가고, 그 뒤 실제 알림이 정상으로 울린다', () => {
+    beginTrip(plan, meta);
+    raiseAlert(undefined, true);
+    expect(getTrip().status).toBe('alerting');
+    expect(resumeTrip()).toBe(true);
+    expect(getTrip().status).toBe('tracking');
+    expect(getTrip().progress?.remainingStops).toBe(5);
+    expect(applyPosition(stops[4])).toBe(true);
+    expect(getTrip().status).toBe('alerting');
+  });
+
+  it('실제 알림은 추적으로 되돌릴 수 없다', () => {
+    beginTrip(plan, meta);
+    applyPosition(stops[4]);
+    expect(resumeTrip()).toBe(false);
+    expect(getTrip().status).toBe('alerting');
+  });
+
+  it('시험 알림이 울리는 사이에 실제 알림 조건이 되면 실제 알림으로 바뀐다', () => {
+    beginTrip(plan, meta);
+    raiseAlert(undefined, true);
+    applyPosition(stops[4]);
+    expect(resumeTrip()).toBe(false);
+    expect(getTrip().status).toBe('alerting');
+  });
+
+  it('탑승 중이 아닐 때의 시험 알림은 되돌릴 탑승이 없다', () => {
+    raiseAlert({ routeNo: '707', destinationName: '대전역' }, true);
+    expect(resumeTrip()).toBe(false);
   });
 
   it('새 탑승을 시작하면 이전 알림 상태가 남지 않는다', () => {

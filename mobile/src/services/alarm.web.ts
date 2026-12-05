@@ -21,6 +21,8 @@ export async function openExactAlarmSettings(): Promise<void> {}
 
 export async function fireAlarm(_meta: TripMeta): Promise<void> {}
 
+export function keepAlarmRinging(): void {}
+
 export async function refireAlarm(_meta: TripMeta): Promise<void> {}
 
 export async function scheduleAlarmAt(
@@ -29,7 +31,12 @@ export async function scheduleAlarmAt(
   _source: 'backup' | 'test' = 'backup',
 ): Promise<void> {}
 
-export async function findRingingAlarm(): Promise<TripMeta | undefined> {
+export interface RingingAlarm {
+  meta: TripMeta;
+  test: boolean;
+}
+
+export async function findRingingAlarm(): Promise<RingingAlarm | undefined> {
   return undefined;
 }
 
