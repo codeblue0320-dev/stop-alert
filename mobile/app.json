@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "하차 알림",
+    "slug": "stop-alert",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.codeblue0320.stopalert"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "dev.codeblue0320.stopalert",
+      "permissions": [
+        "VIBRATE",
+        "USE_FULL_SCREEN_INTENT",
+        "USE_EXACT_ALARM"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "stopalert",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "주변 정류장을 찾고 내릴 정류장에 가까워졌는지 확인하기 위해 위치를 사용합니다.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      "react-native-notify-kit",
+      "./plugins/withLockScreenActivity"
+    ]
+  }
+}
