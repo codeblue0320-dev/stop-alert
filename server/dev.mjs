@@ -1,21 +1,26 @@
 import { createServer } from 'node:http';
 
-import handler from './api/tago.mjs';
+import handler from './api/tago.js';
 
 /** 로컬 확인용 서버. `npm run dev` 로 띄운다. */
 const port = Number(process.env.PORT ?? 8787);
 
-createServer((req, res) => {
-  const { pathname } = new URL(req.url ?? '/', 'http://localhost');
-  if (pathname !== '/api/tago') {
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  if (url.pathname !== '/api/tago') {
     res.statusCode = 404;
     res.end();
     return;
   }
-  handler(req, res).catch(() => {
+  try {
+    const response = await handler.fetch(new Request(url, { method: req.method }));
+    res.statusCode = response.status;
+    response.headers.forEach((value, name) => res.setHeader(name, value));
+    res.end(await response.text());
+  } catch {
     res.statusCode = 500;
     res.end();
-  });
+  }
 }).listen(port, () => {
   console.log(`중계 서버: http://localhost:${port}/api/tago`);
   if (!process.env.DATA_GO_KR_SERVICE_KEY) {

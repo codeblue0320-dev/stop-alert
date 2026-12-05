@@ -33,7 +33,7 @@ mobile/   앱 (Expo SDK 58, React Native, TypeScript, Expo Router)
     transit/          교통 데이터. tago.ts(실제 API), sample.ts(예시 데이터)
 server/   중계 서버. 인증키를 보관하고 TAGO를 대신 호출
   src/relay.mjs       허용된 기능과 인자만 통과시키는 핵심 로직
-  api/tago.mjs        서버리스 함수 진입점
+  api/tago.js         서버리스 함수 진입점
   scripts/check-tago.mjs  인증키로 각 기능을 실제 호출해 보는 점검 스크립트
 ```
 
@@ -89,6 +89,18 @@ cd server && npm run dev          # 중계 서버가 8787 포트에서 실행된
 ```
 EXPO_PUBLIC_RELAY_URL=http://192.168.0.10:8787
 ```
+
+## 중계 서버 배포 (Vercel)
+
+폰이 집 와이파이 밖에서도 실제 데이터를 받으려면 중계 서버가 인터넷에 떠 있어야 합니다.
+
+1. vercel.com 에서 **Add New > Project**를 누르고 이 저장소를 가져온다.
+2. **Root Directory**를 `server`로 바꾼다. Framework Preset은 `Other`로 둔다.
+3. **Environment Variables**에 이름 `DATA_GO_KR_SERVICE_KEY`, 값에 인증키(Decoding)를 넣는다.
+4. **Deploy**를 누른다.
+5. 배포된 주소 뒤에 `/api/tago?op=cityCodes`를 붙여 브라우저로 열어, 도시 목록이 보이는지 확인한다.
+
+기본 브랜치(`main`)의 배포만 누구나 접근할 수 있는 주소를 받는다. 다른 브랜치의 배포는 로그인이 필요해 앱에서 쓸 수 없다.
 
 ## 검사
 
