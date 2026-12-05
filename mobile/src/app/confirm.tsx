@@ -1,16 +1,43 @@
 import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BackButton, Caption, PrimaryButton, RouteTypeBadge, Screen, Segmented, Title } from '@/components/ui';
 import { alertStopIndex, type AlertBefore } from '@/lib/alertEngine';
 import { clockAfter, estimateTravelSec, toMinutes } from '@/lib/eta';
+import { startTracking } from '@/services/tracking';
 import { useTrip } from '@/state/trip';
 import { colors } from '@/theme';
 
 export default function ConfirmScreen() {
   const { stop, route, plan, alertBefore, setAlertBefore } = useTrip();
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string>();
 
   if (!stop || !route || !plan) return <Redirect href="/" />;
+
+  // 권한을 확인하고 위치 추적을 시작한 뒤 이동 중 화면으로 넘어간다.
+  const onStart = async () => {
+    if (starting) return;
+    setStarting(true);
+    setStartError(undefined);
+    const result = await startTracking(plan, {
+      routeNo: route.no,
+      destinationName: plan.stops[plan.destIndex].name,
+    });
+    setStarting(false);
+    if (!result.ok) {
+      setStartError(result.message);
+      return;
+    }
+    router.push({
+      pathname: '/riding',
+      params: {
+        fullScreen: result.readiness.fullScreen ? '1' : '0',
+        battery: result.readiness.batteryOptimized ? '1' : '0',
+      },
+    });
+  };
 
   const destination = plan.stops[plan.destIndex];
   const stopCount = plan.destIndex - plan.boardIndex;
@@ -82,7 +109,10 @@ export default function ConfirmScreen() {
         </View>
       </View>
 
-      <PrimaryButton label="알림 시작" onPress={() => router.push('/riding')} style={styles.start} />
+      <View style={styles.start}>
+        {startError ? <Text style={styles.error}>{startError}</Text> : null}
+        <PrimaryButton label={starting ? '시작하는 중' : '알림 시작'} onPress={onStart} />
+      </View>
     </Screen>
   );
 }
@@ -105,5 +135,6 @@ const styles = StyleSheet.create({
   methodDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
   methodColumn: { minHeight: 64, justifyContent: 'center', gap: 2, paddingVertical: 10 },
   methodName: { fontSize: 15, fontWeight: '500', color: colors.ink },
-  start: { marginTop: 'auto' },
+  start: { marginTop: 'auto', gap: 10 },
+  error: { fontSize: 14, lineHeight: 21, color: colors.danger },
 });

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Caption, Chevron, LoadState, RowCard, Screen, Segmented, Title } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useCurrentPosition } from '@/hooks/useCurrentPosition';
+import { useTripRuntime } from '@/hooks/useTripRuntime';
 import { transit, usingSampleData, type Stop } from '@/lib/transit';
 import { useTrip } from '@/state/trip';
 import { colors } from '@/theme';
@@ -15,6 +16,7 @@ export default function NearbyScreen() {
   const [mode, setMode] = useState<Mode>('bus');
   const { position, error: positionError } = useCurrentPosition();
   const { chooseStop } = useTrip();
+  const active = useTripRuntime();
 
   const stops = useAsync(position ? () => transit.nearbyStops(position) : undefined, [position?.lat, position?.lng]);
 
@@ -29,6 +31,19 @@ export default function NearbyScreen() {
         {usingSampleData ? <Caption>예시 데이터로 보는 중</Caption> : <Caption>현재 위치 기준</Caption>}
         <Title>어디서 타세요?</Title>
       </View>
+
+      {active.status !== 'idle' && active.meta ? (
+        <Pressable
+          onPress={() => router.push('/riding')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.activeTrip, pressed && styles.pressed]}
+        >
+          <Text style={styles.activeTripText}>
+            알림 켜짐 · {active.meta.routeNo}번 {active.meta.destinationName}까지
+          </Text>
+          <Chevron />
+        </Pressable>
+      ) : null}
 
       <Segmented<Mode>
         value={mode}
@@ -83,6 +98,18 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 4 },
   stopName: { fontSize: 17, fontWeight: '700', color: colors.ink },
   distance: { fontSize: 16, fontWeight: '700', color: colors.accent },
+  activeTrip: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: colors.accentSoft,
+  },
+  activeTripText: { fontSize: 15, fontWeight: '700', color: colors.accentInk, flexShrink: 1 },
+  pressed: { opacity: 0.7 },
   notice: { backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 6, flexGrow: 0 },
   noticeTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
 });

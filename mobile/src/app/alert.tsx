@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, BackHandler, Easing, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 
 import { Screen } from '@/components/ui';
-import { useTrip } from '@/state/trip';
+import { getTrip } from '@/lib/tripRuntime';
+import { stopTracking } from '@/services/tracking';
 import { colors } from '@/theme';
 
 /** 진동 패턴(ms): 대기, 진동, 쉼. 해제할 때까지 반복한다. */
@@ -13,13 +14,15 @@ const RING_COUNT = 3;
 const RING_DURATION_MS = 1800;
 
 export default function AlertScreen() {
-  const { route, plan } = useTrip();
+  // 해제하는 순간 탑승 상태가 지워지므로, 화면에 쓸 내용은 처음 한 번만 읽어 둔다.
+  const [meta] = useState(() => getTrip().meta);
   const rings = useRef(Array.from({ length: RING_COUNT }, () => new Animated.Value(0))).current;
   const [reduceMotion, setReduceMotion] = useState(false);
 
   const dismiss = useCallback(() => {
     Vibration.cancel();
     router.dismissAll();
+    stopTracking().catch(() => undefined);
   }, []);
 
   // 화면이 떠 있는 동안 계속 진동한다.
@@ -60,14 +63,12 @@ export default function AlertScreen() {
     return () => loops.forEach((loop) => loop.stop());
   }, [reduceMotion, rings]);
 
-  if (!route || !plan) return <Redirect href="/" />;
-
-  const destination = plan.stops[plan.destIndex];
+  if (!meta) return <Redirect href="/" />;
 
   return (
     <Screen dark>
       <StatusBar style="light" />
-      <Text style={styles.top}>하차 알림 · {route.no}번</Text>
+      <Text style={styles.top}>하차 알림 · {meta.routeNo}번</Text>
 
       <View style={styles.center}>
         <View style={styles.ringBox}>
@@ -89,7 +90,7 @@ export default function AlertScreen() {
         </View>
         <Text style={styles.soon}>곧 도착</Text>
         <Text style={styles.destination} accessibilityRole="header" adjustsFontSizeToFit numberOfLines={2}>
-          {destination.name}
+          {meta.destinationName}
         </Text>
         <Text style={styles.message}>내릴 준비를 하세요.</Text>
         <View style={styles.chip}>

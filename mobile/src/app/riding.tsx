@@ -1,19 +1,26 @@
-import { Redirect, router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { StopRail, type DotKind } from '@/components/StopRail';
 import { Badge, Caption, Screen } from '@/components/ui';
-import { alertStopIndex, evaluate, initialProgress, type TripPlan, type TripProgress } from '@/lib/alertEngine';
+import { alertStopIndex, type TripPlan } from '@/lib/alertEngine';
 import { clockAfter, estimateTravelSec, toMinutes } from '@/lib/eta';
 import { pointAlong } from '@/lib/simulate';
-import { useTrip } from '@/state/trip';
+import { useTripRuntime } from '@/hooks/useTripRuntime';
+import { openBatterySettings, openNotificationSettings } from '@/services/alarm';
+import { injectTestPosition, stopTracking } from '@/services/tracking';
 import { colors } from '@/theme';
 
 /** 시험 주행 버튼을 한 번 누를 때 나아가는 양. 0.5는 정류장 사이의 절반. */
 const SIM_STEP = 0.5;
+/** "잠시 뒤 알림 시험"의 대기 시간. 그 사이에 화면을 끄면 잠금화면 알림을 확인할 수 있다. */
+const DELAYED_TEST_MS = 10_000;
 /** 목록에 한 번에 보여 줄 정류장 수. 넘으면 가운데를 접는다. */
 const MAX_ROWS = 6;
+
+/** 시험용 버튼은 개발 중이거나, 빌드할 때 켜 둔 경우에만 보인다. */
+const SHOW_TEST_TOOLS = __DEV__ || Platform.OS === 'web' || process.env.EXPO_PUBLIC_TEST_DRIVE === '1';
 
 interface Row {
   key: string;
@@ -45,31 +52,51 @@ function visibleRows(plan: TripPlan, currentIndex: number): Row[] {
 }
 
 export default function RidingScreen() {
-  const { route, plan } = useTrip();
-  const [progress, setProgress] = useState<TripProgress | undefined>(() => (plan ? initialProgress(plan) : undefined));
+  const { status, plan, meta, progress, lastFixAt } = useTripRuntime();
+  const params = useLocalSearchParams<{ fullScreen?: string; battery?: string }>();
+  // 처음 들어올 때 탑승 중이 아니었다면 잘못 들어온 것이다. 그 뒤에 탑승이 끝난 경우와 구분한다.
+  const [enteredActive] = useState(status !== 'idle');
   const [simPosition, setSimPosition] = useState<number>(plan?.boardIndex ?? 0);
+  const [delayedTest, setDelayedTest] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // 알림 조건이 되면 알림 화면으로 바꾼다.
+  // 이동 중에는 기기의 뒤로 가기로 화면을 벗어나지 않게 한다. 끝내려면 "알림 취소"를 누른다.
   useEffect(() => {
-    if (progress?.shouldAlert) router.replace('/alert');
-  }, [progress?.shouldAlert]);
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const rows = useMemo(
     () => (plan && progress ? visibleRows(plan, progress.currentIndex) : []),
     [plan, progress],
   );
 
-  if (!route || !plan || !progress) return <Redirect href="/" />;
+  if (!enteredActive) return <Redirect href="/" />;
+  // 알림 해제나 취소로 탑승이 끝나면, 화면이 닫히는 동안 아무것도 그리지 않는다.
+  if (status === 'idle' || !plan || !meta || !progress) return null;
 
-  const destination = plan.stops[plan.destIndex];
   const alertIndex = alertStopIndex(plan);
   const remainingSec = estimateTravelSec(plan.stops, progress.currentIndex, plan.destIndex);
 
-  // 이 단계에서는 실제 GPS 대신 시험 주행으로 알림 판정을 확인한다.
   const advance = () => {
     const next = Math.min(plan.destIndex, simPosition + SIM_STEP);
     setSimPosition(next);
-    setProgress(evaluate(plan, pointAlong(plan.stops, next), progress));
+    injectTestPosition(pointAlong(plan.stops, next)).catch(() => undefined);
+  };
+
+  const testAfterDelay = () => {
+    setDelayedTest(true);
+    timer.current = setTimeout(() => {
+      injectTestPosition(plan.stops[plan.destIndex]).catch(() => undefined);
+    }, DELAYED_TEST_MS);
+  };
+
+  const cancel = async () => {
+    clearTimeout(timer.current);
+    router.dismissAll();
+    await stopTracking();
   };
 
   const kindOf = (index: number): DotKind => {
@@ -81,66 +108,100 @@ export default function RidingScreen() {
 
   return (
     <Screen>
-      <View style={styles.status}>
-        <View style={styles.statusDot} />
-        <Text style={styles.statusText}>알림 켜짐 · {route.no}번</Text>
-      </View>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.status}>
+          <View style={styles.statusDot} />
+          <Text style={styles.statusText}>알림 켜짐 · {meta.routeNo}번</Text>
+        </View>
 
-      <View>
-        <Text style={styles.toward}>{destination.name}까지</Text>
-        <Text style={styles.remaining} accessibilityRole="header">
-          {progress.remainingStops}정거장
-        </Text>
-        <Caption>
-          <Text style={styles.eta}>{clockAfter(remainingSec)} 도착 예상</Text> · 약 {toMinutes(remainingSec)}분 남음
-        </Caption>
-      </View>
+        <View>
+          <Text style={styles.toward}>{meta.destinationName}까지</Text>
+          <Text style={styles.remaining} accessibilityRole="header">
+            {progress.remainingStops}정거장
+          </Text>
+          <Caption>
+            <Text style={styles.eta}>{clockAfter(remainingSec)} 도착 예상</Text> · 약 {toMinutes(remainingSec)}분 남음
+          </Caption>
+        </View>
 
-      <View style={styles.card}>
-        {rows.map((row, position) => {
-          const first = position === 0;
-          const last = position === rows.length - 1;
-          if (row.index === undefined) {
+        <View style={styles.card}>
+          {rows.map((row, position) => {
+            if (row.index === undefined) {
+              return (
+                <StopRail key={row.key} kind="upcoming" active minHeight={40}>
+                  <Caption>정류장 {row.hidden}개</Caption>
+                </StopRail>
+              );
+            }
+            const kind = kindOf(row.index);
             return (
-              <StopRail key={row.key} kind="upcoming" active minHeight={40}>
-                <Caption>정류장 {row.hidden}개</Caption>
+              <StopRail
+                key={row.key}
+                kind={kind}
+                first={position === 0}
+                last={position === rows.length - 1}
+                active
+                minHeight={kind === 'dest' ? 56 : 48}
+              >
+                <View style={styles.rowInner}>
+                  <Text style={[styles.stopName, kind === 'current' && styles.bold, kind === 'dest' && styles.destName]}>
+                    {plan.stops[row.index].name}
+                  </Text>
+                  {kind === 'current' ? <Text style={styles.here}>지금 여기</Text> : null}
+                  {kind === 'alert' ? (
+                    <Badge label="여기를 지나면 알림" color={colors.amberSoft} textColor={colors.amberInk} />
+                  ) : null}
+                  {kind === 'dest' ? <Badge label="하차" color={colors.ink} /> : null}
+                </View>
               </StopRail>
             );
-          }
-          const kind = kindOf(row.index);
-          const stop = plan.stops[row.index];
-          return (
-            <StopRail key={row.key} kind={kind} first={first} last={last} active minHeight={kind === 'dest' ? 56 : 48}>
-              <View style={styles.rowInner}>
-                <Text style={[styles.stopName, kind === 'current' && styles.bold, kind === 'dest' && styles.destName]}>
-                  {stop.name}
-                </Text>
-                {kind === 'current' ? <Text style={styles.here}>지금 여기</Text> : null}
-                {kind === 'alert' ? (
-                  <Badge label="여기를 지나면 알림" color={colors.amberSoft} textColor={colors.amberInk} />
-                ) : null}
-                {kind === 'dest' ? <Badge label="하차" color={colors.ink} /> : null}
-              </View>
-            </StopRail>
-          );
-        })}
-      </View>
+          })}
+        </View>
 
-      <Caption>
-        지금은 시험 주행으로 알림 판정을 확인하는 단계입니다. 실제 위치 추적과 화면이 꺼진 상태의 알림은 다음 단계에서
-        들어갑니다.
-      </Caption>
+        <Caption>
+          {lastFixAt === undefined
+            ? '위치를 기다리는 중입니다. 화면을 끄거나 다른 앱을 써도 알림은 울립니다.'
+            : '위치 수신 중. 화면을 끄거나 다른 앱을 써도 알림은 울립니다.'}
+        </Caption>
+
+        {params.fullScreen === '0' ? (
+          <Pressable onPress={() => openNotificationSettings()} accessibilityRole="button" style={styles.warning}>
+            <Text style={styles.warningText}>
+              전체화면 알림이 꺼져 있어, 화면이 꺼진 상태에서는 일반 알림으로만 표시됩니다. 눌러서 설정을 엽니다.
+            </Text>
+          </Pressable>
+        ) : null}
+        {params.battery === '1' ? (
+          <Pressable onPress={() => openBatterySettings()} accessibilityRole="button" style={styles.warning}>
+            <Text style={styles.warningText}>
+              배터리 절전 대상이라 추적이 중간에 끊길 수 있습니다. 눌러서 이 앱을 절전 대상에서 빼 주세요.
+            </Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
 
       <View style={styles.actions}>
+        {SHOW_TEST_TOOLS ? (
+          <View style={styles.testRow}>
+            <Pressable
+              onPress={advance}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+            >
+              <Text style={styles.secondaryText}>시험: 반 정거장 앞으로</Text>
+            </Pressable>
+            <Pressable
+              onPress={testAfterDelay}
+              disabled={delayedTest}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.secondary, (pressed || delayedTest) && styles.pressed]}
+            >
+              <Text style={styles.secondaryText}>{delayedTest ? '10초 뒤 울립니다' : '시험: 10초 뒤 알림'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <Pressable
-          onPress={advance}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-        >
-          <Text style={styles.secondaryText}>시험 주행: 반 정거장 앞으로</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.dismissAll()}
+          onPress={cancel}
           accessibilityRole="button"
           style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
         >
@@ -152,6 +213,7 @@ export default function RidingScreen() {
 }
 
 const styles = StyleSheet.create({
+  scroll: { gap: 16, paddingBottom: 8 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 20 },
   statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
   statusText: { fontSize: 14, fontWeight: '700', color: colors.green },
@@ -164,16 +226,21 @@ const styles = StyleSheet.create({
   bold: { fontSize: 16, fontWeight: '700' },
   destName: { fontSize: 18, fontWeight: '800' },
   here: { fontSize: 12, fontWeight: '700', color: colors.accentInk },
-  actions: { marginTop: 'auto', gap: 6 },
+  warning: { backgroundColor: colors.amberSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  warningText: { fontSize: 13, lineHeight: 20, color: colors.amberInk },
+  actions: { gap: 6 },
+  testRow: { flexDirection: 'row', gap: 8 },
   secondary: {
-    height: 52,
+    flex: 1,
+    minHeight: 52,
+    paddingHorizontal: 8,
     borderRadius: 14,
     borderWidth: 2,
     borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  secondaryText: { fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   cancel: { height: 48, alignItems: 'center', justifyContent: 'center' },
   cancelText: { fontSize: 16, fontWeight: '700', color: colors.danger },
   pressed: { opacity: 0.6 },
