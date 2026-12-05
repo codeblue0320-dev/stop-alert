@@ -10,8 +10,7 @@ const TAGO_BASE = 'https://apis.data.go.kr/1613000';
 
 /**
  * 허용하는 기능 목록.
- * verified: true 는 공공데이터포털 상세 페이지에서 요청 경로를 직접 확인한 것,
- * false 는 활용가이드 문서 기준으로 적은 것이다. scripts/check-tago.mjs 로 전부 실제 호출해 확인한다.
+ * 여섯 기능 모두 2026-12-05에 scripts/check-tago.mjs 로 실제 호출해 정상 응답을 확인했다.
  * cacheSec 는 같은 요청을 다시 받았을 때 재사용해도 되는 시간이다.
  */
 export const OPERATIONS = {
@@ -19,37 +18,31 @@ export const OPERATIONS = {
     path: 'BusSttnInfoInqireService/getCrdntPrxmtSttnList',
     params: ['gpsLati', 'gpsLong'],
     cacheSec: 60,
-    verified: true,
   },
   routesAtStop: {
     path: 'BusSttnInfoInqireService/getSttnThrghRouteList',
     params: ['cityCode', 'nodeid'],
     cacheSec: 3600,
-    verified: false,
   },
   routeStops: {
     path: 'BusRouteInfoInqireService/getRouteAcctoThrghSttnList',
     params: ['cityCode', 'routeId'],
     cacheSec: 3600,
-    verified: false,
   },
   arrivals: {
     path: 'ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList',
     params: ['cityCode', 'nodeId'],
     cacheSec: 15,
-    verified: true,
   },
   busPositions: {
     path: 'BusLcInfoInqireService/getRouteAcctoBusLcList',
     params: ['cityCode', 'routeId'],
     cacheSec: 15,
-    verified: false,
   },
   cityCodes: {
     path: 'BusSttnInfoInqireService/getCtyCodeList',
     params: [],
     cacheSec: 86400,
-    verified: false,
   },
 };
 
