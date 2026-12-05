@@ -47,7 +47,12 @@ export default function RouteScreen() {
               <Text style={styles.routeNoText}>{item.route.no}</Text>
             </View>
             <View style={styles.rowText}>
-              {item.route.endName ? <Text style={styles.direction}>{item.route.endName} 방면</Text> : null}
+              {/* 노선의 양 끝. 어느 쪽으로 가는 버스인지는 다음 화면의 정류장 목록에서 확인한다. */}
+              {item.route.startName || item.route.endName ? (
+                <Text style={styles.direction}>
+                  {[item.route.startName, item.route.endName].filter(Boolean).join(' ↔ ')}
+                </Text>
+              ) : null}
               {item.arrival ? (
                 <Text style={styles.arrival}>
                   {toMinutes(item.arrival.etaSec)}분 뒤 · {item.arrival.stopsAway}정거장 전

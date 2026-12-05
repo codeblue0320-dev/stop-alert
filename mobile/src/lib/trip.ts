@@ -9,7 +9,9 @@ const MATCH_RADIUS_M = 150;
  * 못 찾으면 -1.
  */
 export function findBoardIndex(routeStops: RouteStop[], stop: Stop): number {
-  const byId = routeStops.findIndex((candidate) => candidate.id === stop.id);
+  // 다른 지역 버스의 노선은 같은 정류장을 그 지역의 ID로 적어 둔다.
+  const ids = new Set([stop.id, ...(stop.aliases ?? []).map((alias) => alias.id)]);
+  const byId = routeStops.findIndex((candidate) => ids.has(candidate.id));
   if (byId !== -1) return byId;
 
   let nearest = -1;

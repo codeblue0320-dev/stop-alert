@@ -77,7 +77,11 @@ export default function NearbyScreen() {
             <RowCard onPress={() => onPick(item)} label={`${item.name} ${item.direction ?? ''}`}>
               <View style={styles.rowText}>
                 <Text style={styles.stopName}>{item.name}</Text>
-                <Caption>{[item.direction, item.no].filter(Boolean).join(' · ') || '정류장'}</Caption>
+                <Caption>
+                  {[item.direction, item.no ? (item.direction ? item.no : `정류장 번호 ${item.no}`) : undefined]
+                    .filter(Boolean)
+                    .join(' · ') || '정류장'}
+                </Caption>
               </View>
               {item.distanceM !== undefined ? <Text style={styles.distance}>{item.distanceM}m</Text> : null}
               <Chevron />

@@ -16,6 +16,17 @@ export interface Stop extends LatLng {
   direction?: string;
   /** 현재 위치에서의 거리(m). 주변 정류장 조회 결과에만 들어 있다. */
   distanceM?: number;
+  /**
+   * 같은 자리의 정류장을 다른 지역 버스가 다른 ID로 쓰는 경우의 그 ID들.
+   * 예: 대전역 정류장은 대전 버스와 계룡 버스가 각자 다른 ID로 등록해 두었다.
+   */
+  aliases?: StopAlias[];
+}
+
+/** 같은 정류장의 다른 지역 등록 정보. */
+export interface StopAlias {
+  id: string;
+  cityCode: string;
 }
 
 /** 버스 노선. */
