@@ -118,6 +118,8 @@ EXPO_PUBLIC_RELAY_URL=http://192.168.0.10:8787
 4. **Deploy**를 누른다.
 5. 배포된 주소 뒤에 `/api/tago?op=cityCodes`를 붙여 브라우저로 열어, 도시 목록이 보이는지 확인한다.
 
+Root Directory를 `server`로 두지 않으면 저장소 전체가 정적 파일로 올라가고 `/api/tago`는 404가 된다. 이미 만든 프로젝트는 Settings에서 Root Directory를 고친 뒤 Deployments에서 Redeploy 한다.
+
 기본 브랜치(`main`)의 배포만 누구나 접근할 수 있는 주소를 받는다. 다른 브랜치의 배포는 로그인이 필요해 앱에서 쓸 수 없다.
 
 ## 검사

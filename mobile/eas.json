@@ -15,6 +15,15 @@
       "env": {
         "EXPO_PUBLIC_TEST_DRIVE": "1"
       }
+    },
+    "release": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_RELAY_URL": "https://stop-alert.vercel.app"
+      }
     }
   }
 }
